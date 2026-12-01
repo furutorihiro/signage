@@ -56,6 +56,10 @@ button { font: inherit; cursor: pointer; }
 .weeklyForecastWeather { display: block; min-height: 2.8em; font-size: 13px; line-height: 1.4; }
 .weeklyForecastCode { display: block; color: #176b52; font-size: 16px; font-weight: bold; font-variant-numeric: tabular-nums; }
 .weeklyForecastMeta { display: block; margin-top: 4px; color: #53615a; font-size: 12px; }
+.weatherJson { margin: 0 0 18px; padding: 14px; background: #fff; border: 1px solid #c5cec8; }
+.weatherJson h2 { margin: 0 0 8px; font-size: 18px; }
+.weatherJson p { margin: 0 0 10px; color: #53615a; font-size: 13px; }
+#weatherJsonText { max-height: 300px; margin: 0; padding: 12px; overflow: auto; background: #18231f; color: #e9f2ed; font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; }
 #status { min-height: 24px; margin: 0 0 12px; color: #53615a; }
 #status[data-error="true"] { color: #9b3029; }
 #playlist { display: grid; gap: 9px; }
@@ -127,8 +131,13 @@ button { font: inherit; cursor: pointer; }
     <p class="weatherCodeStatus" aria-live="polite">天気シーンの天気コード: <strong id="currentWeatherCode">取得中…</strong><small id="currentWeatherCodeDetail"></small></p>
     <section class="weeklyForecast" aria-labelledby="weeklyForecastTitle">
         <h2 id="weeklyForecastTitle">千葉県の週間天気予報</h2>
-        <p class="weeklyForecastNote">気象庁の週間予報（翌日から7日先）です。天気コードは千葉県予報区のものです。</p>
+        <p class="weeklyForecastNote">気象庁の予報をもとに、今日を含む7日間を表示します。天気コードは千葉県予報区のものです。</p>
         <div class="weeklyForecastGrid" id="weeklyForecastGrid" aria-live="polite">週間予報を取得中…</div>
+    </section>
+    <section class="weatherJson" aria-labelledby="weatherJsonTitle">
+        <h2 id="weatherJsonTitle">天気表示に使用中の気象庁JSON</h2>
+        <p>気象庁の予報APIから取得し、天気表示・週間天気に使用しているJSONです。</p>
+        <pre id="weatherJsonText">気象庁の予報JSONを読み込み中…</pre>
     </section>
     <section class="previewPanel" id="previewPanel" hidden aria-label="サイネージプレビュー">
         <div class="previewPanelHeader">
@@ -231,7 +240,10 @@ function loadWeatherData() {
             });
         }
     }
-    return weatherDataPromise;
+    return weatherDataPromise.then(weatherData => {
+        showWeatherJson(weatherData.payload);
+        return weatherData;
+    });
 }
 
 async function loadCurrentWeatherCode() {
@@ -269,17 +281,26 @@ async function loadWeeklyForecast() {
     const grid = document.getElementById('weeklyForecastGrid');
     try {
         const { payload, codeCatalog } = await loadWeatherData();
+        const dailyForecast = Array.isArray(payload) ? payload[0] : null;
         const forecast = Array.isArray(payload) ? payload[1] : null;
+        const dailySeries = dailyForecast?.timeSeries?.find(series => areaFor(series, '120010')?.weatherCodes);
+        const dailyArea = areaFor(dailySeries, '120010');
         const weeklySeries = forecast?.timeSeries?.find(series => areaFor(series, '120000')?.weatherCodes);
         const weeklyArea = areaFor(weeklySeries, '120000');
-        if (!weeklySeries?.timeDefines || !weeklyArea?.weatherCodes) throw new Error('週間天気予報の形式を確認できません');
-        const entries = weeklySeries.timeDefines.map((date, index) => ({
-            date,
-            code: weeklyArea.weatherCodes[index],
-            precipitation: weeklyArea.pops?.[index],
-            reliability: weeklyArea.reliabilities?.[index]
-        })).filter(entry => entry.code).slice(0, 7);
-        if (!entries.length) throw new Error('週間天気予報がありません');
+        if (!dailySeries?.timeDefines || !dailyArea?.weatherCodes || !weeklySeries?.timeDefines || !weeklyArea?.weatherCodes) throw new Error('週間天気予報の形式を確認できません');
+        const forecastByDate = new Map();
+        const addForecasts = (series, area) => series.timeDefines.forEach((date, index) => {
+            const code = area.weatherCodes?.[index];
+            if (code) forecastByDate.set(date.slice(0, 10), { date, code, precipitation: area.pops?.[index], reliability: area.reliabilities?.[index] });
+        });
+        addForecasts(weeklySeries, weeklyArea);
+        addForecasts(dailySeries, dailyArea);
+        const today = jstDateParts();
+        const todayUtc = Date.UTC(Number(today.year), Number(today.month) - 1, Number(today.day));
+        const entries = Array.from({ length: 7 }, (_, offset) => {
+            const dateKey = new Date(todayUtc + offset * 86400000).toISOString().slice(0, 10);
+            return forecastByDate.get(dateKey) || { date: `${dateKey}T00:00:00+09:00`, code: null };
+        });
         const codeByValue = new Map(codeCatalog.codes.map(entry => [entry.code, entry]));
         grid.replaceChildren(...entries.map(entry => {
             const codeInfo = codeByValue.get(entry.code);
@@ -289,14 +310,14 @@ async function loadWeeklyForecast() {
             date.dateTime = entry.date;
             date.textContent = formatForecastDate(entry.date);
             const icon = document.createElement('img');
-            icon.src = `https://www.jma.go.jp/bosai/forecast/img/${encodeURIComponent(codeInfo?.icon || entry.code)}.svg`;
-            icon.alt = codeInfo?.label || `天気コード ${entry.code}`;
+            icon.src = entry.code ? `https://www.jma.go.jp/bosai/forecast/img/${encodeURIComponent(codeInfo?.icon || entry.code)}.svg` : '';
+            icon.alt = codeInfo?.label || (entry.code ? `天気コード ${entry.code}` : '予報なし');
             const weather = document.createElement('span');
             weather.className = 'weeklyForecastWeather';
             weather.textContent = codeInfo?.label || '天気情報なし';
             const code = document.createElement('span');
             code.className = 'weeklyForecastCode';
-            code.textContent = entry.code;
+            code.textContent = entry.code || '—';
             const meta = document.createElement('span');
             meta.className = 'weeklyForecastMeta';
             const details = [];
@@ -330,6 +351,10 @@ function sendPreviewPlaylist() {
         playlist: playlist.map(item => ({ ...item })),
         weatherBackground
     }, location.origin);
+}
+
+function showWeatherJson(payload) {
+    document.getElementById('weatherJsonText').textContent = JSON.stringify(payload, null, 2);
 }
 
 function weatherSceneUrl(iconPreview = null) {
@@ -783,7 +808,8 @@ async function saveSettings() {
 }
 
 async function loadSettingsFile(file) {
-    const data = JSON.parse(await file.text());
+    const jsonText = await file.text();
+    const data = JSON.parse(jsonText);
     if (!validateSettings(data)) throw new Error('設定JSONの形式が正しくありません。ファイル名は同じ階層の名前だけ指定できます。');
     playlist = normalizePlaylist(data.playlist);
     weatherBackground = data.weatherBackground || '時計背景.png';
@@ -822,7 +848,8 @@ async function loadPublishedSettings() {
     try {
         const response = await fetch('./signage-playlist.json', { cache: 'no-store' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
+        const jsonText = await response.text();
+        const data = JSON.parse(jsonText);
         if (!validateSettings(data)) throw new Error('形式が正しくありません');
         playlist = normalizePlaylist(data.playlist);
         weatherBackground = data.weatherBackground || '時計背景.png';

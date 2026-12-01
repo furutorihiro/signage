@@ -63,7 +63,7 @@ body[data-background="260929あき.mp4"] #weatherBackgroundVideo { display: bloc
                 <span class="temperatureLabel low">LOW</span>
                 <span class="temperatureValue high" id="highTemp">--</span>
                 <span class="slash">/</span>
-                <span class="lowValueGroup"><span class="temperatureValue low" id="lowTemp">--</span><span class="unit">℃</span></span>
+                <span class="lowValueGroup"><span class="temperatureValue low" id="lowTemp">--</span><span class="unit" id="tempUnit">℃</span></span>
             </section>
             <section class="rain" aria-label="降水確率">
                 <div class="rainLabel"><span>降水</span><span>確率</span></div>
@@ -135,13 +135,12 @@ function displayForecast(payload, codeCatalog, fetchedAt) {
 
     const tempSeries = forecast.timeSeries.find(series => areaFor(series, '45212')?.temps);
     const tempArea = areaFor(tempSeries, '45212');
-    const tempIndices = tempSeries.timeDefines.map((value, index) => value.slice(0, 10) === targetDate ? index : -1).filter(index => index >= 0);
+    const tempIndices = (tempSeries?.timeDefines || []).map((value, index) => value.slice(0, 10) === targetDate ? index : -1).filter(index => index >= 0);
     const temperatures = tempIndices
-        .map(index => tempArea.temps[index])
+        .map(index => tempArea?.temps?.[index])
         .filter(value => value != null && String(value).trim() !== '')
         .map(Number)
         .filter(Number.isFinite);
-    if (temperatures.length < 2) throw new Error('対象日の千葉市の気温を取得できません');
 
     const popSeries = forecast.timeSeries.find(series => areaFor(series, '120010')?.pops);
     const popArea = areaFor(popSeries, '120010');
@@ -161,8 +160,10 @@ function displayForecast(payload, codeCatalog, fetchedAt) {
     const targetDay = Number(new Intl.DateTimeFormat('en-CA', { timeZone: JST, day: 'numeric' }).format(targetJst));
 
     setText('forecastDate', `${targetDay}${ordinal(targetDay)}`);
-    setText('highTemp', String(Math.max(...temperatures)));
-    setText('lowTemp', String(Math.min(...temperatures)));
+    const hasTemperatureRange = temperatures.length >= 2;
+    setText('highTemp', hasTemperatureRange ? String(Math.max(...temperatures)) : '-');
+    setText('lowTemp', hasTemperatureRange ? String(Math.min(...temperatures)) : '-');
+    setText('tempUnit', hasTemperatureRange ? '℃' : '');
     setText('rainChance', precipitation == null ? '--' : String(precipitation));
     const fetchedTime = new Intl.DateTimeFormat('ja-JP', { timeZone: JST, hour: '2-digit', minute: '2-digit' }).format(new Date(fetchedAt));
     setText('updatedAt', previewEntry ? `アイコン確認 ${displayWeatherCode} · ${fetchedTime}` : fetchedTime);
