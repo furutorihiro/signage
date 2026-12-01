@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-01T07:22:55.743Z",
+  "savedAt": "2026-12-01T08:05:20.168Z",
   "weatherBackground": "260929あき.mp4",
   "playlist": [
     {
@@ -24,6 +24,11 @@
       "duration": null
     },
     {
+      "type": "video",
+      "src": "ECCスクロールa1.mp4",
+      "duration": null
+    },
+    {
       "type": "clock",
       "src": "clock.html",
       "duration": null
@@ -37,6 +42,11 @@
       "type": "weather",
       "src": "weather.html",
       "duration": 15
+    },
+    {
+      "type": "video",
+      "src": "ECCスクロールa1.mp4",
+      "duration": null
     },
     {
       "type": "video",
