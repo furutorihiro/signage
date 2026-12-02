@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-01T08:05:20.168Z",
+  "savedAt": "2026-12-02T14:09:55.585Z",
   "weatherBackground": "260929あき.mp4",
   "playlist": [
     {
@@ -27,6 +27,11 @@
       "type": "video",
       "src": "ECCスクロールa1.mp4",
       "duration": null
+    },
+    {
+      "type": "image",
+      "src": "minecraftの会2.png",
+      "duration": 15
     },
     {
       "type": "clock",
